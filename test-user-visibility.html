@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>多人游戏用户可见性测试</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background: #1a1a1a;
+            color: #fff;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        .test-section {
+            background: #2a2a2a;
+            padding: 20px;
+            margin: 20px 0;
+            border-radius: 8px;
+            border: 1px solid #444;
+        }
+        .test-section h2 {
+            color: #4CAF50;
+            margin-top: 0;
+        }
+        .button {
+            background: #4CAF50;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            margin: 5px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .button:hover {
+            background: #45a049;
+        }
+        .button.danger {
+            background: #f44336;
+        }
+        .button.danger:hover {
+            background: #da190b;
+        }
+        .log-area {
+            background: #000;
+            color: #0f0;
+            padding: 10px;
+            border-radius: 4px;
+            height: 200px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 12px;
+            margin: 10px 0;
+        }
+        .player-list {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+            gap: 10px;
+            margin: 10px 0;
+        }
+        .player-card {
+            background: #333;
+            padding: 10px;
+            border-radius: 4px;
+            border: 1px solid #555;
+        }
+        .player-card.current {
+            border-color: #4CAF50;
+            background: #2a4a2a;
+        }
+        .status-indicator {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 5px;
+        }
+        .status-online { background: #4CAF50; }
+        .status-offline { background: #f44336; }
+        .metrics {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 10px;
+            margin: 10px 0;
+        }
+        .metric-card {
+            background: #333;
+            padding: 15px;
+            border-radius: 4px;
+            text-align: center;
+        }
+        .metric-value {
+            font-size: 24px;
+            font-weight: bold;
+            color: #4CAF50;
+        }
+        .metric-label {
+            font-size: 12px;
+            color: #aaa;
+            margin-top: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔍 多人游戏用户可见性诊断工具</h1>
+        
+        <!-- 系统状态 -->
+        <div class="test-section">
+            <h2>📊 系统状态监控</h2>
+            <div class="metrics" id="systemMetrics">
+                <div class="metric-card">
+                    <div class="metric-value" id="totalRooms">0</div>
+                    <div class="metric-label">总房间数</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-value" id="totalPlayers">0</div>
+                    <div class="metric-label">总玩家数</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-value" id="currentRoomPlayers">0</div>
+                    <div class="metric-label">当前房间玩家</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-value" id="optimizedManagerStatus">未知</div>
+                    <div class="metric-label">优化管理器状态</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 测试操作 -->
+        <div class="test-section">
+            <h2>🧪 测试操作</h2>
+            <button class="button" onclick="createTestUser('Alice')">创建测试用户 Alice</button>
+            <button class="button" onclick="createTestUser('Bob')">创建测试用户 Bob</button>
+            <button class="button" onclick="createTestUser('Charlie')">创建测试用户 Charlie</button>
+            <button class="button" onclick="simulateUserJoin()">模拟用户加入</button>
+            <button class="button" onclick="testRoomSync()">测试房间同步</button>
+            <button class="button" onclick="testCrossTabSync()">测试跨标签页同步</button>
+            <button class="button danger" onclick="clearAllData()">清空所有数据</button>
+        </div>
+
+        <!-- 当前房间玩家 -->
+        <div class="test-section">
+            <h2>👥 当前房间玩家列表</h2>
+            <div id="currentRoomInfo">
+                <p>房间ID: <span id="roomId">未连接</span></p>
+                <p>玩家数量: <span id="playerCount">0</span> / <span id="maxPlayers">0</span></p>
+            </div>
+            <div class="player-list" id="playerList"></div>
+        </div>
+
+        <!-- 存储状态分析 -->
+        <div class="test-section">
+            <h2>💾 存储状态分析</h2>
+            <button class="button" onclick="analyzeStorage()">分析存储状态</button>
+            <button class="button" onclick="compareStorageMethods()">对比存储方法</button>
+            <div class="log-area" id="storageAnalysis"></div>
+        </div>
+
+        <!-- 实时日志 -->
+        <div class="test-section">
+            <h2>📝 实时日志</h2>
+            <button class="button" onclick="clearLogs()">清空日志</button>
+            <div class="log-area" id="logArea"></div>
+        </div>
+    </div>
+
+    <!-- 引入必要的脚本 -->
+    <script src="utils/OptimizedPlayerManager.js"></script>
+    <script src="utils/PlayerManagerIntegration.js"></script>
+    <script src="utils/WebSocketManager.js"></script>
+    <script src="utils/UserManager.js"></script>
+
+    <script>
+        // 全局变量
+        let webSocketManager = null;
+        let testUsers = [];
+        let updateInterval = null;
+
+        // 日志函数
+        function log(message, type = 'info') {
+            const logArea = document.getElementById('logArea');
+            const timestamp = new Date().toLocaleTimeString();
+            const color = type === 'error' ? '#ff4444' : type === 'success' ? '#44ff44' : '#ffffff';
+            logArea.innerHTML += `<div style="color: ${color}">[${timestamp}] ${message}</div>`;
+            logArea.scrollTop = logArea.scrollHeight;
+            console.log(`[${type.toUpperCase()}] ${message}`);
+        }
+
+        // 初始化
+        function init() {
+            log('🚀 初始化多人游戏用户可见性测试工具', 'success');
+            
+            try {
+                // 创建WebSocketManager实例
+                webSocketManager = new WebSocketManager();
+                log('✅ WebSocketManager 创建成功');
+                
+                // 设置回调函数
+                setupCallbacks();
+                
+                // 开始监控
+                startMonitoring();
+                
+                log('✅ 初始化完成');
+            } catch (error) {
+                log(`❌ 初始化失败: ${error.message}`, 'error');
+            }
+        }
+
+        // 设置回调函数
+        function setupCallbacks() {
+            if (!webSocketManager) return;
+
+            webSocketManager.setCallback('onPlayerJoin', (player) => {
+                log(`👤 玩家加入: ${player.username} (${player.id})`, 'success');
+                updatePlayerList();
+            });
+
+            webSocketManager.setCallback('onPlayerLeave', (data) => {
+                log(`👋 玩家离开: ${data.playerId}`, 'info');
+                updatePlayerList();
+            });
+
+            webSocketManager.setCallback('onConnect', (data) => {
+                log(`🔗 连接成功: 房间 ${data.roomId}, 玩家 ${data.username}`, 'success');
+                updateRoomInfo();
+                updatePlayerList();
+            });
+
+            webSocketManager.setCallback('onRoomUpdate', (data) => {
+                log(`🏠 房间更新: ${JSON.stringify(data)}`, 'info');
+                updatePlayerList();
+            });
+        }
+
+        // 开始监控
+        function startMonitoring() {
+            updateInterval = setInterval(() => {
+                updateSystemMetrics();
+                updateRoomInfo();
+                updatePlayerList();
+            }, 1000);
+        }
+
+        // 更新系统指标
+        function updateSystemMetrics() {
+            try {
+                const totalRooms = webSocketManager ? webSocketManager.globalRooms.size : 0;
+                let totalPlayers = 0;
+                let currentRoomPlayers = 0;
+
+                if (webSocketManager && webSocketManager.globalRooms) {
+                    for (let room of webSocketManager.globalRooms.values()) {
+                        totalPlayers += room.players.size;
+                    }
+                }
+
+                if (webSocketManager && webSocketManager.roomId) {
+                    const status = webSocketManager.getConnectionStatus();
+                    currentRoomPlayers = status.playerCount || 0;
+                }
+
+                const optimizedManagerStatus = webSocketManager && webSocketManager.playerManager ? '正常' : '未初始化';
+
+                document.getElementById('totalRooms').textContent = totalRooms;
+                document.getElementById('totalPlayers').textContent = totalPlayers;
+                document.getElementById('currentRoomPlayers').textContent = currentRoomPlayers;
+                document.getElementById('optimizedManagerStatus').textContent = optimizedManagerStatus;
+            } catch (error) {
+                log(`❌ 更新系统指标失败: ${error.message}`, 'error');
+            }
+        }
+
+        // 更新房间信息
+        function updateRoomInfo() {
+            if (!webSocketManager) return;
+
+            try {
+                const status = webSocketManager.getConnectionStatus();
+                document.getElementById('roomId').textContent = status.roomId || '未连接';
+                document.getElementById('playerCount').textContent = status.playerCount || 0;
+                document.getElementById('maxPlayers').textContent = status.maxPlayers || 0;
+            } catch (error) {
+                log(`❌ 更新房间信息失败: ${error.message}`, 'error');
+            }
+        }
+
+        // 更新玩家列表
+        function updatePlayerList() {
+            if (!webSocketManager) return;
+
+            try {
+                const status = webSocketManager.getConnectionStatus();
+                const players = status.roomPlayers || [];
+                const playerListElement = document.getElementById('playerList');
+                
+                playerListElement.innerHTML = '';
+                
+                players.forEach(player => {
+                    const playerCard = document.createElement('div');
+                    playerCard.className = 'player-card';
+                    if (player.id === webSocketManager.playerId) {
+                        playerCard.className += ' current';
+                    }
+                    
+                    const isOnline = player.health > 0;
+                    playerCard.innerHTML = `
+                        <div>
+                            <span class="status-indicator ${isOnline ? 'status-online' : 'status-offline'}"></span>
+                            <strong>${player.username}</strong>
+                            ${player.id === webSocketManager.playerId ? ' (当前用户)' : ''}
+                        </div>
+                        <div>ID: ${player.id}</div>
+                        <div>血量: ${player.health}/100</div>
+                        <div>状态: ${isOnline ? '在线' : '离线'}</div>
+                        <div>加入时间: ${player.joinedAt ? new Date(player.joinedAt).toLocaleTimeString() : '未知'}</div>
+                    `;
+                    
+                    playerListElement.appendChild(playerCard);
+                });
+
+                if (players.length === 0) {
+                    playerListElement.innerHTML = '<div style="text-align: center; color: #888;">暂无玩家</div>';
+                }
+            } catch (error) {
+                log(`❌ 更新玩家列表失败: ${error.message}`, 'error');
+            }
+        }
+
+        // 创建测试用户
+        function createTestUser(username) {
+            if (!webSocketManager) {
+                log('❌ WebSocketManager 未初始化', 'error');
+                return;
+            }
+
+            try {
+                log(`🔄 创建测试用户: ${username}`);
+                const success = webSocketManager.simulateConnection(username, 'multiplayer');
+                
+                if (success) {
+                    testUsers.push(username);
+                    log(`✅ 测试用户 ${username} 创建成功`, 'success');
+                } else {
+                    log(`❌ 测试用户 ${username} 创建失败`, 'error');
+                }
+            } catch (error) {
+                log(`❌ 创建测试用户失败: ${error.message}`, 'error');
+            }
+        }
+
+        // 模拟用户加入
+        function simulateUserJoin() {
+            const usernames = ['David', 'Eve', 'Frank', 'Grace'];
+            const randomUser = usernames[Math.floor(Math.random() * usernames.length)];
+            createTestUser(randomUser);
+        }
+
+        // 测试房间同步
+        function testRoomSync() {
+            log('🔄 测试房间同步机制');
+            
+            if (!webSocketManager) {
+                log('❌ WebSocketManager 未初始化', 'error');
+                return;
+            }
+
+            try {
+                // 触发房间状态同步
+                webSocketManager.syncRoomState();
+                webSocketManager.broadcastRoomUpdate();
+                
+                log('✅ 房间同步测试完成', 'success');
+            } catch (error) {
+                log(`❌ 房间同步测试失败: ${error.message}`, 'error');
+            }
+        }
+
+        // 测试跨标签页同步
+        function testCrossTabSync() {
+            log('🔄 测试跨标签页同步');
+            
+            try {
+                // 模拟localStorage变化
+                const testData = {
+                    type: 'TEST_SYNC',
+                    timestamp: Date.now(),
+                    data: { test: true }
+                };
+                
+                localStorage.setItem('test_sync', JSON.stringify(testData));
+                
+                // 触发storage事件
+                window.dispatchEvent(new StorageEvent('storage', {
+                    key: 'test_sync',
+                    newValue: JSON.stringify(testData),
+                    storageArea: localStorage
+                }));
+                
+                log('✅ 跨标签页同步测试完成', 'success');
+            } catch (error) {
+                log(`❌ 跨标签页同步测试失败: ${error.message}`, 'error');
+            }
+        }
+
+        // 分析存储状态
+        function analyzeStorage() {
+            const analysisArea = document.getElementById('storageAnalysis');
+            analysisArea.innerHTML = '';
+            
+            try {
+                log('🔍 开始分析存储状态');
+                
+                // 分析localStorage
+                const roomsData = localStorage.getItem('multiplayerGameRooms');
+                const playerData = localStorage.getItem('multiplayerCurrentPlayer');
+                
+                let analysis = `=== localStorage 分析 ===\n`;
+                analysis += `房间数据: ${roomsData ? '存在' : '不存在'}\n`;
+                analysis += `玩家数据: ${playerData ? '存在' : '不存在'}\n\n`;
+                
+                if (roomsData) {
+                    try {
+                        const rooms = JSON.parse(roomsData);
+                        analysis += `房间数量: ${rooms.length}\n`;
+                        rooms.forEach((room, index) => {
+                            analysis += `房间 ${index + 1}: ${room.id} (${room.players.length} 玩家)\n`;
+                        });
+                    } catch (e) {
+                        analysis += `房间数据解析失败: ${e.message}\n`;
+                    }
+                }
+                
+                analysis += `\n=== WebSocketManager 状态 ===\n`;
+                if (webSocketManager) {
+                    analysis += `连接状态: ${webSocketManager.isConnected ? '已连接' : '未连接'}\n`;
+                    analysis += `玩家ID: ${webSocketManager.playerId || '未设置'}\n`;
+                    analysis += `房间ID: ${webSocketManager.roomId || '未设置'}\n`;
+                    analysis += `全局房间数: ${webSocketManager.globalRooms.size}\n`;
+                    
+                    const status = webSocketManager.getConnectionStatus();
+                    analysis += `当前房间玩家数: ${status.playerCount}\n`;
+                    analysis += `玩家管理器: ${webSocketManager.playerManager ? '已初始化' : '未初始化'}\n`;
+                } else {
+                    analysis += `WebSocketManager: 未初始化\n`;
+                }
+                
+                analysisArea.textContent = analysis;
+                log('✅ 存储状态分析完成', 'success');
+            } catch (error) {
+                log(`❌ 存储状态分析失败: ${error.message}`, 'error');
+            }
+        }
+
+        // 对比存储方法
+        function compareStorageMethods() {
+            const analysisArea = document.getElementById('storageAnalysis');
+            
+            try {
+                log('🔍 对比不同存储方法的数据');
+                
+                let comparison = `=== 存储方法对比 ===\n\n`;
+                
+                // 方法1: globalRooms (Map)
+                if (webSocketManager && webSocketManager.globalRooms) {
+                    comparison += `1. globalRooms (Map 存储):\n`;
+                    comparison += `   房间数: ${webSocketManager.globalRooms.size}\n`;
+                    for (let [roomId, room] of webSocketManager.globalRooms) {
+                        comparison += `   房间 ${roomId}: ${room.players.size} 玩家\n`;
+                    }
+                }
+                
+                // 方法2: PlayerManagerIntegration
+                if (webSocketManager && webSocketManager.playerManager) {
+                    comparison += `\n2. PlayerManagerIntegration:\n`;
+                    try {
+                        const roomPlayers = webSocketManager.playerManager.getRoomPlayers(webSocketManager.roomId);
+                        comparison += `   当前房间玩家: ${roomPlayers.length}\n`;
+                        roomPlayers.forEach((player, index) => {
+                            comparison += `   玩家 ${index + 1}: ${player.username} (${player.id})\n`;
+                        });
+                    } catch (e) {
+                        comparison += `   获取失败: ${e.message}\n`;
+                    }
+                }
+                
+                // 方法3: getConnectionStatus
+                if (webSocketManager) {
+                    comparison += `\n3. getConnectionStatus():\n`;
+                    const status = webSocketManager.getConnectionStatus();
+                    comparison += `   玩家数: ${status.playerCount}\n`;
+                    comparison += `   玩家列表长度: ${status.roomPlayers ? status.roomPlayers.length : 0}\n`;
+                    if (status.roomPlayers) {
+                        status.roomPlayers.forEach((player, index) => {
+                            comparison += `   玩家 ${index + 1}: ${player.username} (${player.id})\n`;
+                        });
+                    }
+                }
+                
+                analysisArea.textContent = comparison;
+                log('✅ 存储方法对比完成', 'success');
+            } catch (error) {
+                log(`❌ 存储方法对比失败: ${error.message}`, 'error');
+            }
+        }
+
+        // 清空所有数据
+        function clearAllData() {
+            if (confirm('确定要清空所有数据吗？这将重置所有房间和玩家信息。')) {
+                try {
+                    localStorage.removeItem('multiplayerGameRooms');
+                    localStorage.removeItem('multiplayerCurrentPlayer');
+                    
+                    if (webSocketManager) {
+                        webSocketManager.globalRooms.clear();
+                        webSocketManager.players.clear();
+                        webSocketManager.isConnected = false;
+                        webSocketManager.playerId = null;
+                        webSocketManager.roomId = null;
+                    }
+                    
+                    testUsers = [];
+                    log('✅ 所有数据已清空', 'success');
+                } catch (error) {
+                    log(`❌ 清空数据失败: ${error.message}`, 'error');
+                }
+            }
+        }
+
+        // 清空日志
+        function clearLogs() {
+            document.getElementById('logArea').innerHTML = '';
+        }
+
+        // 页面加载完成后初始化
+        window.addEventListener('load', init);
+        
+        // 页面卸载时清理
+        window.addEventListener('beforeunload', () => {
+            if (updateInterval) {
+                clearInterval(updateInterval);
+            }
+        });
+    </script>
+</body>
+</html>

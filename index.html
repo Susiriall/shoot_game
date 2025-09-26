@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>射击游戏</title>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    animation: {
+                        'fadeIn': 'fadeIn 0.5s ease-out forwards',
+                    },
+                    keyframes: {
+                        fadeIn: {
+                            '0%': { opacity: '0', transform: 'translateY(-20px)' },
+                            '100%': { opacity: '1', transform: 'translateY(0)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
+    <link href="styles/main.css" rel="stylesheet">
+    <!-- 预加载音效文件 -->
+    <audio id="preload-gunfire" src="sounds/gun-gunshot-01.mp3" preload="auto" style="display:none;"></audio>
+    <audio id="preload-grenadeThrow" src="sounds/drop-metal-1.mp3" preload="auto" style="display:none;"></audio>
+    <audio id="preload-explosion" src="sounds/explosion-01.mp3" preload="auto" style="display:none;"></audio>
+    <audio id="preload-killSound" src="sounds/mixkit-winning-chimes-2015.mp3" preload="auto" style="display:none;"></audio>
+    <audio id="preload-missileLaunch" src="sounds/mixkit-cinematic-transition-swoosh-heartbeat-trailer-488.mp3" preload="auto" style="display:none;"></audio>
+</head>
+<body>
+    <div id="root"></div>
+    <script type="text/babel" src="components/GameUI.js"></script>
+    <script type="text/babel" src="components/GameOverlay.js"></script>
+    <script type="text/babel" src="components/StartScreen.js"></script>
+    <script type="text/babel" src="game/Player.js"></script>
+    <script type="text/babel" src="game/World.js"></script>
+    <script type="text/babel" src="game/Weapon.js"></script>
+    <script type="text/babel" src="game/Enemy.js"></script>
+    <script type="text/babel" src="game/EnemyManager.js"></script>
+    <script type="text/babel" src="game/Bullet.js"></script>
+    <script type="text/babel" src="game/BulletManager.js"></script>
+    <script type="text/babel" src="game/ExplosionEffect.js"></script>
+    <script type="text/babel" src="game/ConfettiEffect.js"></script>
+    <script type="text/babel" src="game/Grenade.js"></script>
+    <script type="text/babel" src="game/GrenadeManager.js"></script>
+    <script type="text/babel" src="game/Blimp.js"></script>
+    <script type="text/babel" src="game/MissileEffect.js"></script>
+    <script type="text/babel" src="game/MultiplayerPlayer.js"></script>
+    <script type="text/babel" src="utils/controls.js"></script>
+    <script type="text/babel" src="utils/collision.js"></script>
+    <script type="text/babel" src="utils/PointerLockManager.js"></script>
+    <script type="text/babel" src="utils/SoundManager.js"></script>
+    <script type="text/babel" src="utils/ScoreManager.js"></script>
+    <script type="text/babel" src="utils/UserManager.js"></script>
+    <!-- 游戏脚本 -->
+    <script type="text/babel" src="utils/RealTimeWebSocketManager.js"></script>
+    <script type="text/babel" src="utils/GlobalEventManager.js"></script>
+    <script type="text/babel" src="utils/UnifiedStateManager.js"></script>
+    <script type="text/babel" src="utils/EventDrivenWebSocketManager.js"></script>
+    <script type="text/babel" src="utils/OptimizedPlayerManager.js"></script>
+    <script type="text/babel" src="utils/PlayerManagerIntegration.js"></script>
+    <script type="text/babel" src="utils/WebSocketManager.js"></script>
+    <script type="text/babel" src="components/AuthScreen.js"></script>
+    <script type="text/babel" src="components/LoginScreen.js"></script>
+    <script type="text/babel" src="components/GameModeSelection.js"></script>
+    <script type="text/babel" src="components/MultiplayerLobby.js"></script>
+    <script type="text/babel" src="components/Leaderboard.js"></script>
+    <script type="text/babel" src="app.js"></script>
+</body>
+</html>

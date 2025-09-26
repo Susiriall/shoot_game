@@ -1,0 +1,54 @@
+{
+  "name": "shooting-game",
+  "version": "1.0.0",
+  "description": "A modern 3D shooting game built with Three.js and WebSocket for real-time multiplayer experience",
+  "main": "index.html",
+  "scripts": {
+    "start": "python3 -m http.server 8000",
+    "dev": "python3 -m http.server 8000",
+    "server": "cd server && npm start",
+    "server:dev": "cd server && npm run dev",
+    "build": "echo 'No build process needed for static files'",
+    "test": "echo 'No tests specified yet'"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/your-username/shooting-game.git"
+  },
+  "keywords": [
+    "game",
+    "shooting",
+    "3d",
+    "threejs",
+    "websocket",
+    "multiplayer",
+    "realtime",
+    "browser-game",
+    "javascript",
+    "react"
+  ],
+  "author": "Shooting Game Team",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/your-username/shooting-game/issues"
+  },
+  "homepage": "https://github.com/your-username/shooting-game#readme",
+  "engines": {
+    "node": ">=14.0.0"
+  },
+  "browserslist": [
+    "> 1%",
+    "last 2 versions",
+    "not dead",
+    "not ie <= 11"
+  ],
+  "dependencies": {},
+  "devDependencies": {},
+  "peerDependencies": {},
+  "optionalDependencies": {},
+  "bundledDependencies": [],
+  "private": false,
+  "workspaces": [
+    "server"
+  ]
+}

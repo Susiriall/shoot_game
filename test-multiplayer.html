@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>多人游戏系统测试</title>
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Arial', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            margin: 0;
+            padding: 20px;
+        }
+        .test-panel {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            padding: 20px;
+            margin: 10px 0;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        .player-card {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 10px;
+            padding: 15px;
+            margin: 10px 0;
+        }
+        .btn {
+            background: linear-gradient(45deg, #4CAF50, #45a049);
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            margin: 5px;
+            transition: all 0.3s;
+        }
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+        }
+        .btn-danger {
+            background: linear-gradient(45deg, #f44336, #d32f2f);
+        }
+        .status-online {
+            color: #4CAF50;
+        }
+        .status-offline {
+            color: #f44336;
+        }
+    </style>
+</head>
+<body>
+    <div id="test-container"></div>
+    
+    <!-- 加载游戏脚本 -->
+    <script src="utils/OptimizedPlayerManager.js"></script>
+    <script src="utils/PlayerManagerIntegration.js"></script>
+    <script src="utils/WebSocketManager.js"></script>
+    <script src="components/MultiplayerLobby.js"></script>
+    
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+        
+        function MultiplayerTest() {
+            const [webSocketManager, setWebSocketManager] = useState(null);
+            const [roomInfo, setRoomInfo] = useState(null);
+            const [players, setPlayers] = useState([]);
+            const [testLogs, setTestLogs] = useState([]);
+            const [showLobby, setShowLobby] = useState(false);
+            const [currentUser, setCurrentUser] = useState({ username: 'TestUser1' });
+            
+            useEffect(() => {
+                // 初始化WebSocket管理器
+                const wsManager = new WebSocketManager();
+                setWebSocketManager(wsManager);
+                
+                // 设置回调函数
+                wsManager.setCallback('onPlayerJoin', (player) => {
+                    addLog(`玩家加入: ${player.username}`);
+                    updatePlayerList();
+                });
+                
+                wsManager.setCallback('onPlayerLeave', (data) => {
+                    addLog(`玩家离开: ${data.playerId}`);
+                    updatePlayerList();
+                });
+                
+                wsManager.setCallback('onRoomUpdate', (data) => {
+                    addLog('房间更新');
+                    updatePlayerList();
+                });
+                
+                return () => {
+                    if (wsManager) {
+                        wsManager.disconnect();
+                    }
+                };
+            }, []);
+            
+            const addLog = (message) => {
+                const timestamp = new Date().toLocaleTimeString();
+                setTestLogs(prev => [...prev.slice(-9), `[${timestamp}] ${message}`]);
+            };
+            
+            const updatePlayerList = () => {
+                if (webSocketManager) {
+                    const status = webSocketManager.getConnectionStatus();
+                    setRoomInfo(status);
+                    setPlayers(status.roomPlayers || []);
+                    addLog(`更新玩家列表: ${status.roomPlayers?.length || 0} 人`);
+                }
+            };
+            
+            const simulatePlayerJoin = (username) => {
+                if (webSocketManager) {
+                    addLog(`模拟玩家 ${username} 加入房间`);
+                    webSocketManager.simulateConnection(username, 'multiplayer');
+                    setTimeout(updatePlayerList, 100);
+                }
+            };
+            
+            const clearAllData = () => {
+                localStorage.clear();
+                setPlayers([]);
+                setRoomInfo(null);
+                setTestLogs([]);
+                addLog('已清空所有数据');
+            };
+            
+            const connectToRoom = () => {
+                if (webSocketManager) {
+                    webSocketManager.simulateConnection(currentUser.username, 'multiplayer');
+                    setTimeout(updatePlayerList, 100);
+                    addLog(`${currentUser.username} 连接到房间`);
+                }
+            };
+            
+            const showMultiplayerLobby = () => {
+                if (webSocketManager && webSocketManager.isConnected) {
+                    setShowLobby(true);
+                } else {
+                    addLog('请先连接到房间');
+                }
+            };
+            
+            if (showLobby) {
+                return React.createElement(MultiplayerLobby, {
+                    webSocketManager: webSocketManager,
+                    currentUser: currentUser,
+                    onStartGame: () => {
+                        addLog('开始游戏');
+                        setShowLobby(false);
+                    },
+                    onBack: () => {
+                        setShowLobby(false);
+                    }
+                });
+            }
+            
+            return (
+                <div className="max-w-6xl mx-auto">
+                    <h1 className="text-4xl font-bold text-white text-center mb-8">
+                        🎮 多人游戏系统测试
+                    </h1>
+                    
+                    {/* 控制面板 */}
+                    <div className="test-panel">
+                        <h2 className="text-2xl font-bold text-white mb-4">🎯 测试控制面板</h2>
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                            <button className="btn" onClick={connectToRoom}>
+                                连接房间
+                            </button>
+                            <button className="btn" onClick={() => simulatePlayerJoin('Player2')}>
+                                模拟玩家2
+                            </button>
+                            <button className="btn" onClick={() => simulatePlayerJoin('Player3')}>
+                                模拟玩家3
+                            </button>
+                            <button className="btn" onClick={() => simulatePlayerJoin('Player4')}>
+                                模拟玩家4
+                            </button>
+                            <button className="btn" onClick={showMultiplayerLobby}>
+                                显示游戏大厅
+                            </button>
+                            <button className="btn" onClick={updatePlayerList}>
+                                刷新玩家列表
+                            </button>
+                            <button className="btn btn-danger" onClick={clearAllData}>
+                                清空数据
+                            </button>
+                        </div>
+                    </div>
+                    
+                    {/* 房间信息 */}
+                    <div className="test-panel">
+                        <h2 className="text-2xl font-bold text-white mb-4">🏠 房间信息</h2>
+                        {roomInfo ? (
+                            <div className="text-white">
+                                <p><strong>房间ID:</strong> {roomInfo.roomId}</p>
+                                <p><strong>连接状态:</strong> 
+                                    <span className={roomInfo.isConnected ? 'status-online' : 'status-offline'}>
+                                        {roomInfo.isConnected ? '已连接' : '未连接'}
+                                    </span>
+                                </p>
+                                <p><strong>玩家数量:</strong> {roomInfo.playerCount}/{roomInfo.maxPlayers}</p>
+                                <p><strong>当前玩家ID:</strong> {roomInfo.playerId}</p>
+                            </div>
+                        ) : (
+                            <p className="text-gray-300">暂无房间信息</p>
+                        )}
+                    </div>
+                    
+                    {/* 玩家列表 */}
+                    <div className="test-panel">
+                        <h2 className="text-2xl font-bold text-white mb-4">
+                            👥 玩家列表 ({players.length})
+                        </h2>
+                        {players.length > 0 ? (
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                {players.map((player, index) => (
+                                    <div key={player.id} className="player-card">
+                                        <div className="flex items-center justify-between">
+                                            <div>
+                                                <h3 className="text-white font-bold">{player.username}</h3>
+                                                <p className="text-gray-300 text-sm">ID: {player.id}</p>
+                                                <p className="text-gray-300 text-sm">血量: {player.health}/100</p>
+                                            </div>
+                                            <div className={`px-3 py-1 rounded-full text-sm ${
+                                                player.health > 0 ? 'bg-green-500 text-white' : 'bg-red-500 text-white'
+                                            }`}>
+                                                {player.health > 0 ? '在线' : '离线'}
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        ) : (
+                            <p className="text-gray-300">暂无玩家</p>
+                        )}
+                    </div>
+                    
+                    {/* 测试日志 */}
+                    <div className="test-panel">
+                        <h2 className="text-2xl font-bold text-white mb-4">📝 测试日志</h2>
+                        <div className="bg-black bg-opacity-30 p-4 rounded-lg max-h-60 overflow-y-auto">
+                            {testLogs.length > 0 ? (
+                                testLogs.map((log, index) => (
+                                    <div key={index} className="text-green-300 font-mono text-sm mb-1">
+                                        {log}
+                                    </div>
+                                ))
+                            ) : (
+                                <p className="text-gray-400">暂无日志</p>
+                            )}
+                        </div>
+                    </div>
+                    
+                    {/* 使用说明 */}
+                    <div className="test-panel">
+                        <h2 className="text-2xl font-bold text-white mb-4">📖 使用说明</h2>
+                        <div className="text-white space-y-2">
+                            <p>1. 点击「连接房间」建立连接</p>
+                            <p>2. 点击「模拟玩家X」添加测试玩家</p>
+                            <p>3. 点击「显示游戏大厅」查看MultiplayerLobby组件</p>
+                            <p>4. 观察玩家列表是否正确显示所有玩家</p>
+                            <p>5. 检查测试日志了解系统运行状态</p>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+        
+        const root = ReactDOM.createRoot(document.getElementById('test-container'));
+        root.render(React.createElement(MultiplayerTest));
+    </script>
+</body>
+</html>

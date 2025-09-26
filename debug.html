@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>多人游戏调试</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background: #1a1a1a;
+            color: white;
+        }
+        .debug-panel {
+            background: #2a2a2a;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+        }
+        .room-info {
+            background: #3a3a3a;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 10px 0;
+        }
+        button {
+            background: #4CAF50;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        button:hover {
+            background: #45a049;
+        }
+        .log {
+            background: #1e1e1e;
+            padding: 10px;
+            border-radius: 5px;
+            height: 200px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 12px;
+        }
+    </style>
+</head>
+<body>
+    <h1>多人游戏房间系统调试</h1>
+    
+    <div class="debug-panel">
+        <h3>全局房间状态</h3>
+        <div id="global-rooms"></div>
+        <button onclick="refreshRooms()">刷新房间列表</button>
+        <button onclick="clearAllRooms()">清空所有房间</button>
+    </div>
+    
+    <div class="debug-panel">
+        <h3>测试操作</h3>
+        <button onclick="simulatePlayer('Player1')">模拟玩家1加入</button>
+        <button onclick="simulatePlayer('Player2')">模拟玩家2加入</button>
+        <button onclick="simulatePlayer('Player3')">模拟玩家3加入</button>
+        <button onclick="openGameWindow()">打开游戏窗口</button>
+    </div>
+    
+    <div class="debug-panel">
+        <h3>事件日志</h3>
+        <div id="event-log" class="log"></div>
+        <button onclick="clearLog()">清空日志</button>
+    </div>
+
+    <script>
+        // 初始化全局房间系统
+        if (!window.globalGameRooms) {
+            window.globalGameRooms = new Map();
+        }
+
+        // 监听多人游戏事件
+        window.addEventListener('multiplayerEvent', (event) => {
+            const { type, data, targetPlayerId, fromPlayerId } = event.detail;
+            logEvent(`事件: ${type}, 数据: ${JSON.stringify(data)}, 目标: ${targetPlayerId}, 来源: ${fromPlayerId}`);
+            refreshRooms();
+        });
+
+        // 监听来自其他窗口的消息
+        window.addEventListener('message', (event) => {
+            if (event.data.type === 'ROOM_UPDATE') {
+                logEvent(`跨窗口房间更新: ${JSON.stringify(event.data.rooms)}`);
+                // 更新本地房间数据
+                window.globalGameRooms.clear();
+                event.data.rooms.forEach(room => {
+                    const roomData = {
+                        id: room.id,
+                        gameMode: room.gameMode,
+                        players: new Map(room.players.map(p => [p.id, p])),
+                        maxPlayers: room.maxPlayers,
+                        createdAt: room.createdAt
+                    };
+                    window.globalGameRooms.set(room.id, roomData);
+                });
+                refreshRooms();
+            }
+        });
+
+        // 定期请求房间数据更新
+        setInterval(() => {
+            // 向所有窗口广播请求房间数据
+            if (window.opener) {
+                window.opener.postMessage({ type: 'REQUEST_ROOM_DATA' }, '*');
+            }
+            // 也尝试向父窗口发送
+            if (window.parent && window.parent !== window) {
+                window.parent.postMessage({ type: 'REQUEST_ROOM_DATA' }, '*');
+            }
+        }, 2000);
+
+        function logEvent(message) {
+            const log = document.getElementById('event-log');
+            const time = new Date().toLocaleTimeString();
+            log.innerHTML += `[${time}] ${message}\n`;
+            log.scrollTop = log.scrollHeight;
+        }
+
+        function clearLog() {
+            document.getElementById('event-log').innerHTML = '';
+        }
+
+        function refreshRooms() {
+            const container = document.getElementById('global-rooms');
+            container.innerHTML = '';
+            
+            logEvent(`当前房间数量: ${window.globalGameRooms.size}`);
+            
+            if (window.globalGameRooms.size === 0) {
+                container.innerHTML = '<p>暂无房间</p>';
+                return;
+            }
+
+            for (let [roomId, room] of window.globalGameRooms) {
+                const roomDiv = document.createElement('div');
+                roomDiv.className = 'room-info';
+                roomDiv.innerHTML = `
+                    <h4>房间: ${roomId}</h4>
+                    <p>游戏模式: ${room.gameMode}</p>
+                    <p>玩家数量: ${room.players.size}/${room.maxPlayers}</p>
+                    <p>创建时间: ${new Date(room.createdAt).toLocaleTimeString()}</p>
+                    <h5>玩家列表:</h5>
+                    <ul>
+                        ${Array.from(room.players.values()).map(player => 
+                            `<li>${player.username} (${player.id}) - 血量: ${player.health}</li>`
+                        ).join('')}
+                    </ul>
+                `;
+                container.appendChild(roomDiv);
+            }
+        }
+
+        function clearAllRooms() {
+            window.globalGameRooms.clear();
+            refreshRooms();
+            logEvent('已清空所有房间');
+        }
+
+        function simulatePlayer(username) {
+            // 模拟WebSocketManager的行为
+            const playerId = 'player_' + Math.random().toString(36).substr(2, 9) + '_' + Date.now();
+            
+            // 查找或创建房间
+            let targetRoom = null;
+            const gameMode = 'multiplayer';
+            
+            // 寻找有空位的房间
+            for (let [roomId, room] of window.globalGameRooms) {
+                if (room.players.size < room.maxPlayers && room.gameMode === gameMode) {
+                    targetRoom = room;
+                    break;
+                }
+            }
+            
+            // 如果没有找到合适的房间，创建新房间
+            if (!targetRoom) {
+                const roomId = 'room_' + Math.random().toString(36).substr(2, 9);
+                targetRoom = {
+                    id: roomId,
+                    gameMode: gameMode,
+                    players: new Map(),
+                    maxPlayers: 8,
+                    createdAt: Date.now()
+                };
+                window.globalGameRooms.set(roomId, targetRoom);
+                logEvent(`创建新房间: ${roomId}`);
+            }
+            
+            // 将玩家加入房间
+            const playerInfo = {
+                id: playerId,
+                username: username,
+                position: { x: Math.random() * 10 - 5, y: 2, z: Math.random() * 10 - 5 },
+                rotation: { x: 0, y: Math.random() * Math.PI * 2, z: 0 },
+                health: 100,
+                joinedAt: Date.now()
+            };
+            
+            targetRoom.players.set(playerId, playerInfo);
+            logEvent(`玩家 ${username} (${playerId}) 加入房间 ${targetRoom.id}`);
+            
+            // 通知其他玩家
+            for (let [existingPlayerId, existingPlayer] of targetRoom.players) {
+                if (existingPlayerId !== playerId) {
+                    setTimeout(() => {
+                        window.dispatchEvent(new CustomEvent('multiplayerEvent', {
+                            detail: {
+                                type: 'playerJoin',
+                                data: playerInfo,
+                                targetPlayerId: existingPlayerId,
+                                fromPlayerId: playerId
+                            }
+                        }));
+                    }, 50);
+                }
+            }
+            
+            // 发送广播事件
+            setTimeout(() => {
+                window.dispatchEvent(new CustomEvent('multiplayerEvent', {
+                    detail: {
+                        type: 'roomUpdate',
+                        data: {
+                            roomId: targetRoom.id,
+                            playerCount: targetRoom.players.size,
+                            players: Array.from(targetRoom.players.values())
+                        },
+                        fromPlayerId: playerId
+                    }
+                }));
+            }, 100);
+            
+            refreshRooms();
+        }
+
+        function openGameWindow() {
+            const gameWindow = window.open(window.location.origin + '/index.html', '_blank');
+            logEvent('已打开游戏窗口');
+            
+            // 等待窗口加载完成后请求房间数据
+            setTimeout(() => {
+                if (gameWindow && !gameWindow.closed) {
+                    gameWindow.postMessage({ type: 'REQUEST_ROOM_DATA' }, '*');
+                }
+            }, 3000);
+        }
+
+        // 初始化显示
+        refreshRooms();
+        logEvent('调试系统已启动');
+    </script>
+</body>
+</html>

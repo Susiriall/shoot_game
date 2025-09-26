@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>简单多人游戏测试</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f0f0f0;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .section {
+            margin: 20px 0;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+        .player-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .player-item {
+            padding: 8px 12px;
+            background: #007bff;
+            color: white;
+            border-radius: 5px;
+            font-size: 14px;
+        }
+        .empty-slot {
+            padding: 8px 12px;
+            background: #e9ecef;
+            color: #6c757d;
+            border-radius: 5px;
+            font-size: 14px;
+            border: 2px dashed #dee2e6;
+        }
+        button {
+            padding: 10px 20px;
+            margin: 5px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        .btn-primary {
+            background: #007bff;
+            color: white;
+        }
+        .btn-success {
+            background: #28a745;
+            color: white;
+        }
+        .btn-danger {
+            background: #dc3545;
+            color: white;
+        }
+        .log {
+            background: #f8f9fa;
+            padding: 10px;
+            border-radius: 5px;
+            max-height: 200px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 12px;
+        }
+        .status {
+            padding: 10px;
+            border-radius: 5px;
+            margin: 10px 0;
+        }
+        .status.connected {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        .status.disconnected {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>多人游戏系统测试</h1>
+        
+        <div class="section">
+            <h3>连接状态</h3>
+            <div id="connectionStatus" class="status disconnected">未连接</div>
+            <button class="btn-primary" onclick="initializeSystem()">初始化系统</button>
+            <button class="btn-success" onclick="joinRoom()">加入房间</button>
+            <button class="btn-danger" onclick="leaveRoom()">离开房间</button>
+        </div>
+        
+        <div class="section">
+            <h3>房间信息</h3>
+            <div id="roomInfo">
+                <p>房间ID: <span id="roomId">-</span></p>
+                <p>玩家数量: <span id="playerCount">0</span>/4</p>
+            </div>
+        </div>
+        
+        <div class="section">
+            <h3>玩家列表</h3>
+            <div id="playerList" class="player-list">
+                <div class="empty-slot">等待玩家...</div>
+                <div class="empty-slot">等待玩家...</div>
+                <div class="empty-slot">等待玩家...</div>
+                <div class="empty-slot">等待玩家...</div>
+            </div>
+        </div>
+        
+        <div class="section">
+            <h3>测试操作</h3>
+            <button class="btn-primary" onclick="simulatePlayer()">模拟玩家加入</button>
+            <button class="btn-danger" onclick="clearPlayers()">清空玩家</button>
+            <button class="btn-success" onclick="refreshStatus()">刷新状态</button>
+        </div>
+        
+        <div class="section">
+            <h3>日志</h3>
+            <div id="log" class="log"></div>
+            <button class="btn-primary" onclick="clearLog()">清空日志</button>
+        </div>
+    </div>
+
+    <!-- 加载游戏脚本 -->
+    <script src="utils/OptimizedPlayerManager.js"></script>
+    <script src="utils/PlayerManagerIntegration.js"></script>
+    <script src="utils/WebSocketManager.js"></script>
+    
+    <script>
+        let webSocketManager = null;
+        let currentRoomId = 'test-room-001';
+        let currentPlayer = {
+            id: 'player-' + Math.random().toString(36).substr(2, 9),
+            name: '测试玩家' + Math.floor(Math.random() * 100),
+            x: 100,
+            y: 100
+        };
+        
+        function log(message) {
+            const logElement = document.getElementById('log');
+            const timestamp = new Date().toLocaleTimeString();
+            logElement.innerHTML += `[${timestamp}] ${message}<br>`;
+            logElement.scrollTop = logElement.scrollHeight;
+        }
+        
+        function updateConnectionStatus(connected) {
+            const statusElement = document.getElementById('connectionStatus');
+            if (connected) {
+                statusElement.textContent = '已连接';
+                statusElement.className = 'status connected';
+            } else {
+                statusElement.textContent = '未连接';
+                statusElement.className = 'status disconnected';
+            }
+        }
+        
+        function updateRoomInfo(roomId, playerCount) {
+            document.getElementById('roomId').textContent = roomId || '-';
+            document.getElementById('playerCount').textContent = playerCount || 0;
+        }
+        
+        function updatePlayerList(players) {
+            const playerListElement = document.getElementById('playerList');
+            playerListElement.innerHTML = '';
+            
+            // 显示实际玩家
+            if (players && players.length > 0) {
+                players.forEach(player => {
+                    const playerElement = document.createElement('div');
+                    playerElement.className = 'player-item';
+                    playerElement.textContent = `${player.name} (${player.id.substr(0, 8)})`;
+                    playerListElement.appendChild(playerElement);
+                });
+            }
+            
+            // 填充空槽位
+            const maxPlayers = 4;
+            const currentPlayerCount = players ? players.length : 0;
+            for (let i = currentPlayerCount; i < maxPlayers; i++) {
+                const emptySlot = document.createElement('div');
+                emptySlot.className = 'empty-slot';
+                emptySlot.textContent = '等待玩家...';
+                playerListElement.appendChild(emptySlot);
+            }
+            
+            log(`玩家列表更新: ${currentPlayerCount} 个玩家`);
+        }
+        
+        function initializeSystem() {
+            try {
+                log('初始化WebSocketManager...');
+                webSocketManager = new WebSocketManager();
+                
+                // 设置回调
+                webSocketManager.setCallback('onPlayerJoin', (player) => {
+                    log(`玩家加入: ${player.name}`);
+                    refreshStatus();
+                });
+                
+                webSocketManager.setCallback('onPlayerLeave', (playerId) => {
+                    log(`玩家离开: ${playerId}`);
+                    refreshStatus();
+                });
+                
+                webSocketManager.setCallback('onRoomUpdate', (roomData) => {
+                    log('房间更新');
+                    refreshStatus();
+                });
+                
+                updateConnectionStatus(true);
+                log('系统初始化完成');
+                
+                // 自动刷新状态
+                setInterval(refreshStatus, 2000);
+                
+            } catch (error) {
+                log(`初始化失败: ${error.message}`);
+                updateConnectionStatus(false);
+            }
+        }
+        
+        function joinRoom() {
+            if (!webSocketManager) {
+                log('请先初始化系统');
+                return;
+            }
+            
+            try {
+                log(`尝试加入房间: ${currentRoomId}`);
+                webSocketManager.joinRoom(currentRoomId, currentPlayer);
+                log(`玩家 ${currentPlayer.name} 加入房间成功`);
+                
+                setTimeout(refreshStatus, 500);
+            } catch (error) {
+                log(`加入房间失败: ${error.message}`);
+            }
+        }
+        
+        function leaveRoom() {
+            if (!webSocketManager) {
+                log('请先初始化系统');
+                return;
+            }
+            
+            try {
+                webSocketManager.leaveRoom(currentRoomId, currentPlayer.id);
+                log(`玩家 ${currentPlayer.name} 离开房间`);
+                
+                setTimeout(refreshStatus, 500);
+            } catch (error) {
+                log(`离开房间失败: ${error.message}`);
+            }
+        }
+        
+        function simulatePlayer() {
+            if (!webSocketManager) {
+                log('请先初始化系统');
+                return;
+            }
+            
+            const simulatedPlayer = {
+                id: 'sim-player-' + Math.random().toString(36).substr(2, 9),
+                name: '模拟玩家' + Math.floor(Math.random() * 1000),
+                x: Math.floor(Math.random() * 400),
+                y: Math.floor(Math.random() * 300)
+            };
+            
+            try {
+                webSocketManager.joinRoom(currentRoomId, simulatedPlayer);
+                log(`模拟玩家 ${simulatedPlayer.name} 加入房间`);
+                
+                setTimeout(refreshStatus, 500);
+            } catch (error) {
+                log(`模拟玩家加入失败: ${error.message}`);
+            }
+        }
+        
+        function clearPlayers() {
+            if (!webSocketManager) {
+                log('请先初始化系统');
+                return;
+            }
+            
+            try {
+                // 清空房间数据
+                webSocketManager.clearRoom(currentRoomId);
+                log('清空所有玩家');
+                
+                setTimeout(refreshStatus, 500);
+            } catch (error) {
+                log(`清空玩家失败: ${error.message}`);
+            }
+        }
+        
+        function refreshStatus() {
+            if (!webSocketManager) {
+                return;
+            }
+            
+            try {
+                const status = webSocketManager.getConnectionStatus();
+                
+                if (status) {
+                    updateRoomInfo(status.roomId, status.roomPlayers ? status.roomPlayers.length : 0);
+                    updatePlayerList(status.roomPlayers || []);
+                } else {
+                    updateRoomInfo('-', 0);
+                    updatePlayerList([]);
+                }
+            } catch (error) {
+                log(`刷新状态失败: ${error.message}`);
+            }
+        }
+        
+        function clearLog() {
+            document.getElementById('log').innerHTML = '';
+        }
+        
+        // 页面加载完成后的初始化
+        window.addEventListener('load', function() {
+            log('页面加载完成，准备测试多人游戏系统');
+            log('点击"初始化系统"开始测试');
+        });
+    </script>
+</body>
+</html>

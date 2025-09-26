@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>房间用户可见性测试</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background: #1a1a1a;
+            color: #fff;
+        }
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        .test-section {
+            background: #2a2a2a;
+            padding: 20px;
+            margin: 20px 0;
+            border-radius: 8px;
+            border: 1px solid #444;
+        }
+        .test-section h2 {
+            color: #4CAF50;
+            margin-top: 0;
+        }
+        .button {
+            background: #4CAF50;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            margin: 5px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .button:hover {
+            background: #45a049;
+        }
+        .button.danger {
+            background: #f44336;
+        }
+        .button.warning {
+            background: #ff9800;
+        }
+        .log-area {
+            background: #000;
+            color: #0f0;
+            padding: 10px;
+            border-radius: 4px;
+            height: 200px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 12px;
+            margin: 10px 0;
+        }
+        .player-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin: 20px 0;
+        }
+        .player-section {
+            background: #333;
+            padding: 15px;
+            border-radius: 8px;
+            border: 2px solid #555;
+        }
+        .player-section.active {
+            border-color: #4CAF50;
+        }
+        .player-list {
+            background: #222;
+            padding: 10px;
+            border-radius: 4px;
+            margin: 10px 0;
+            min-height: 100px;
+        }
+        .player-item {
+            background: #444;
+            padding: 8px;
+            margin: 5px 0;
+            border-radius: 4px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .player-item.self {
+            background: #2a4a2a;
+            border: 1px solid #4CAF50;
+        }
+        .status-indicator {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 5px;
+        }
+        .status-online { background: #4CAF50; }
+        .status-offline { background: #f44336; }
+        .error { color: #ff4444; }
+        .success { color: #44ff44; }
+        .warning { color: #ffaa44; }
+        .info { color: #44aaff; }
+        .storage-info {
+            background: #2a2a2a;
+            padding: 10px;
+            border-radius: 4px;
+            margin: 10px 0;
+            font-family: monospace;
+            font-size: 11px;
+            white-space: pre-wrap;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔍 房间用户可见性诊断工具</h1>
+        
+        <!-- 控制面板 -->
+        <div class="test-section">
+            <h2>🎮 控制面板</h2>
+            <button class="button" onclick="simulateUser1()">模拟用户1进入房间</button>
+            <button class="button" onclick="simulateUser2()">模拟用户2进入房间</button>
+            <button class="button warning" onclick="checkRoomState()">检查房间状态</button>
+            <button class="button warning" onclick="checkStorageSync()">检查存储同步</button>
+            <button class="button danger" onclick="clearAllData()">清空所有数据</button>
+            <button class="button" onclick="clearLogs()">清空日志</button>
+        </div>
+
+        <!-- 双用户视图 -->
+        <div class="player-grid">
+            <!-- 用户1视图 -->
+            <div class="player-section" id="user1Section">
+                <h3>👤 用户1 (Alice) 视图</h3>
+                <div>
+                    <strong>房间ID:</strong> <span id="user1RoomId">未连接</span><br>
+                    <strong>玩家ID:</strong> <span id="user1PlayerId">未生成</span><br>
+                    <strong>连接状态:</strong> <span id="user1Status">未连接</span>
+                </div>
+                <div class="player-list" id="user1PlayerList">
+                    <div style="text-align: center; color: #888;">暂无玩家数据</div>
+                </div>
+            </div>
+
+            <!-- 用户2视图 -->
+            <div class="player-section" id="user2Section">
+                <h3>👤 用户2 (Bob) 视图</h3>
+                <div>
+                    <strong>房间ID:</strong> <span id="user2RoomId">未连接</span><br>
+                    <strong>玩家ID:</strong> <span id="user2PlayerId">未生成</span><br>
+                    <strong>连接状态:</strong> <span id="user2Status">未连接</span>
+                </div>
+                <div class="player-list" id="user2PlayerList">
+                    <div style="text-align: center; color: #888;">暂无玩家数据</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 存储状态分析 -->
+        <div class="test-section">
+            <h2>💾 存储状态分析</h2>
+            <div class="storage-info" id="storageInfo">点击"检查存储同步"查看详细信息</div>
+        </div>
+
+        <!-- 实时日志 -->
+        <div class="test-section">
+            <h2>📝 实时日志</h2>
+            <div class="log-area" id="logArea"></div>
+        </div>
+    </div>
+
+    <!-- 引入脚本 -->
+    <script src="utils/OptimizedPlayerManager.js"></script>
+    <script src="utils/PlayerManagerIntegration.js"></script>
+    <script src="utils/WebSocketManager.js"></script>
+    <script src="utils/UserManager.js"></script>
+
+    <script>
+        // 全局变量
+        let user1Manager = null;
+        let user2Manager = null;
+        let monitoringInterval = null;
+
+        // 日志函数
+        function log(message, type = 'info') {
+            const logArea = document.getElementById('logArea');
+            const timestamp = new Date().toLocaleTimeString();
+            let className = '';
+            switch(type) {
+                case 'error': className = 'error'; break;
+                case 'success': className = 'success'; break;
+                case 'warning': className = 'warning'; break;
+                case 'info': className = 'info'; break;
+            }
+            logArea.innerHTML += `<div class="${className}">[${timestamp}] ${message}</div>`;
+            logArea.scrollTop = logArea.scrollHeight;
+            console.log(`[${type.toUpperCase()}] ${message}`);
+        }
+
+        // 全局错误捕获
+        window.addEventListener('error', function(event) {
+            log(`❌ 全局错误: ${event.error.message}`, 'error');
+        });
+
+        // 模拟用户1进入房间
+        function simulateUser1() {
+            log('🔄 模拟用户1 (Alice) 进入房间...', 'info');
+            
+            try {
+                user1Manager = new WebSocketManager();
+                
+                // 设置回调
+                user1Manager.setCallback('onConnect', (data) => {
+                    log(`✅ 用户1连接成功: 房间${data.roomId}, 玩家${data.playerId}`, 'success');
+                    updateUser1UI(data);
+                });
+                
+                user1Manager.setCallback('onPlayerJoin', (player) => {
+                    log(`👤 用户1看到玩家加入: ${player.username} (${player.id})`, 'success');
+                    updateUser1PlayerList();
+                });
+                
+                user1Manager.setCallback('onPlayerLeave', (data) => {
+                    log(`👋 用户1看到玩家离开: ${data.playerId}`, 'info');
+                    updateUser1PlayerList();
+                });
+                
+                // 连接到多人游戏
+                const success = user1Manager.connectToMultiplayer('Alice', 'multiplayer');
+                if (success) {
+                    document.getElementById('user1Section').classList.add('active');
+                    log('✅ 用户1连接成功', 'success');
+                } else {
+                    log('❌ 用户1连接失败', 'error');
+                }
+                
+            } catch (error) {
+                log(`❌ 用户1连接异常: ${error.message}`, 'error');
+            }
+        }
+
+        // 模拟用户2进入房间
+        function simulateUser2() {
+            log('🔄 模拟用户2 (Bob) 进入房间...', 'info');
+            
+            try {
+                user2Manager = new WebSocketManager();
+                
+                // 设置回调
+                user2Manager.setCallback('onConnect', (data) => {
+                    log(`✅ 用户2连接成功: 房间${data.roomId}, 玩家${data.playerId}`, 'success');
+                    updateUser2UI(data);
+                });
+                
+                user2Manager.setCallback('onPlayerJoin', (player) => {
+                    log(`👤 用户2看到玩家加入: ${player.username} (${player.id})`, 'success');
+                    updateUser2PlayerList();
+                });
+                
+                user2Manager.setCallback('onPlayerLeave', (data) => {
+                    log(`👋 用户2看到玩家离开: ${data.playerId}`, 'info');
+                    updateUser2PlayerList();
+                });
+                
+                // 连接到多人游戏
+                const success = user2Manager.connectToMultiplayer('Bob', 'multiplayer');
+                if (success) {
+                    document.getElementById('user2Section').classList.add('active');
+                    log('✅ 用户2连接成功', 'success');
+                } else {
+                    log('❌ 用户2连接失败', 'error');
+                }
+                
+            } catch (error) {
+                log(`❌ 用户2连接异常: ${error.message}`, 'error');
+            }
+        }
+
+        // 更新用户1 UI
+        function updateUser1UI(data) {
+            document.getElementById('user1RoomId').textContent = data.roomId || '未知';
+            document.getElementById('user1PlayerId').textContent = data.playerId || '未知';
+            document.getElementById('user1Status').textContent = '已连接';
+            updateUser1PlayerList();
+        }
+
+        // 更新用户2 UI
+        function updateUser2UI(data) {
+            document.getElementById('user2RoomId').textContent = data.roomId || '未知';
+            document.getElementById('user2PlayerId').textContent = data.playerId || '未知';
+            document.getElementById('user2Status').textContent = '已连接';
+            updateUser2PlayerList();
+        }
+
+        // 更新用户1玩家列表
+        function updateUser1PlayerList() {
+            if (!user1Manager) return;
+            
+            try {
+                const status = user1Manager.getConnectionStatus();
+                const players = status.roomPlayers || [];
+                const listElement = document.getElementById('user1PlayerList');
+                
+                if (players.length === 0) {
+                    listElement.innerHTML = '<div style="text-align: center; color: #888;">暂无玩家数据</div>';
+                    return;
+                }
+                
+                listElement.innerHTML = '';
+                players.forEach(player => {
+                    // 添加null检查
+                    if (!player || !player.id || !player.username) {
+                        console.warn('跳过无效玩家数据:', player);
+                        return;
+                    }
+                    
+                    const playerDiv = document.createElement('div');
+                    playerDiv.className = 'player-item';
+                    if (player.id === user1Manager.playerId) {
+                        playerDiv.className += ' self';
+                    }
+                    
+                    const isOnline = player.health > 0;
+                    const playerId = player.id || 'unknown';
+                    const playerIdShort = playerId.length > 8 ? playerId.substring(0, 8) + '...' : playerId;
+                    
+                    playerDiv.innerHTML = `
+                        <div>
+                            <span class="status-indicator ${isOnline ? 'status-online' : 'status-offline'}"></span>
+                            <strong>${player.username}</strong>
+                            ${player.id === user1Manager.playerId ? ' (自己)' : ''}
+                        </div>
+                        <div>
+                            <small>ID: ${playerIdShort}</small><br>
+                            <small>血量: ${player.health || 0}/100</small>
+                        </div>
+                    `;
+                    
+                    listElement.appendChild(playerDiv);
+                });
+                
+            } catch (error) {
+                log(`❌ 更新用户1玩家列表失败: ${error.message}`, 'error');
+            }
+        }
+
+        // 更新用户2玩家列表
+        function updateUser2PlayerList() {
+            if (!user2Manager) return;
+            
+            try {
+                const status = user2Manager.getConnectionStatus();
+                const players = status.roomPlayers || [];
+                const listElement = document.getElementById('user2PlayerList');
+                
+                if (players.length === 0) {
+                    listElement.innerHTML = '<div style="text-align: center; color: #888;">暂无玩家数据</div>';
+                    return;
+                }
+                
+                listElement.innerHTML = '';
+                players.forEach(player => {
+                    // 添加null检查
+                    if (!player || !player.id || !player.username) {
+                        console.warn('跳过无效玩家数据:', player);
+                        return;
+                    }
+                    
+                    const playerDiv = document.createElement('div');
+                    playerDiv.className = 'player-item';
+                    if (player.id === user2Manager.playerId) {
+                        playerDiv.className += ' self';
+                    }
+                    
+                    const isOnline = player.health > 0;
+                    const playerId = player.id || 'unknown';
+                    const playerIdShort = playerId.length > 8 ? playerId.substring(0, 8) + '...' : playerId;
+                    
+                    playerDiv.innerHTML = `
+                        <div>
+                            <span class="status-indicator ${isOnline ? 'status-online' : 'status-offline'}"></span>
+                            <strong>${player.username}</strong>
+                            ${player.id === user2Manager.playerId ? ' (自己)' : ''}
+                        </div>
+                        <div>
+                            <small>ID: ${playerIdShort}</small><br>
+                            <small>血量: ${player.health || 0}/100</small>
+                        </div>
+                    `;
+                    
+                    listElement.appendChild(playerDiv);
+                });
+                
+            } catch (error) {
+                log(`❌ 更新用户2玩家列表失败: ${error.message}`, 'error');
+            }
+        }
+
+        // 检查房间状态
+        function checkRoomState() {
+            log('🔍 检查房间状态...', 'info');
+            
+            if (user1Manager) {
+                const status1 = user1Manager.getConnectionStatus();
+                log(`📊 用户1状态: 房间${status1.roomId}, 玩家数${status1.playerCount}`, 'info');
+                log(`   玩家列表: ${JSON.stringify(status1.roomPlayers?.map(p => p.username) || [])}`, 'info');
+            }
+            
+            if (user2Manager) {
+                const status2 = user2Manager.getConnectionStatus();
+                log(`📊 用户2状态: 房间${status2.roomId}, 玩家数${status2.playerCount}`, 'info');
+                log(`   玩家列表: ${JSON.stringify(status2.roomPlayers?.map(p => p.username) || [])}`, 'info');
+            }
+            
+            // 检查localStorage
+            const roomsData = localStorage.getItem('multiplayerGameRooms');
+            if (roomsData) {
+                try {
+                    const rooms = JSON.parse(roomsData);
+                    log(`💾 localStorage房间数: ${rooms.length}`, 'info');
+                    rooms.forEach((room, index) => {
+                        log(`   房间${index + 1}: ${room.id} (${room.players.length}玩家)`, 'info');
+                    });
+                } catch (error) {
+                    log(`❌ localStorage数据解析失败: ${error.message}`, 'error');
+                }
+            } else {
+                log('💾 localStorage中无房间数据', 'warning');
+            }
+        }
+
+        // 检查存储同步
+        function checkStorageSync() {
+            log('🔍 检查存储同步状态...', 'info');
+            
+            let analysis = '=== 存储同步分析 ===\n\n';
+            
+            // localStorage分析
+            const roomsData = localStorage.getItem('multiplayerGameRooms');
+            analysis += '1. localStorage状态:\n';
+            if (roomsData) {
+                try {
+                    const rooms = JSON.parse(roomsData);
+                    analysis += `   - 房间数量: ${rooms.length}\n`;
+                    rooms.forEach((room, index) => {
+                        analysis += `   - 房间${index + 1}: ${room.id}\n`;
+                        analysis += `     玩家数: ${room.players.length}\n`;
+                        room.players.forEach((player, pIndex) => {
+                            analysis += `     玩家${pIndex + 1}: ${player.username} (${player.id.substring(0, 8)}...)\n`;
+                        });
+                    });
+                } catch (error) {
+                    analysis += `   - 解析错误: ${error.message}\n`;
+                }
+            } else {
+                analysis += '   - 无数据\n';
+            }
+            
+            // WebSocketManager状态
+            analysis += '\n2. WebSocketManager状态:\n';
+            if (user1Manager) {
+                analysis += `   用户1:\n`;
+                analysis += `   - 房间ID: ${user1Manager.roomId}\n`;
+                analysis += `   - 玩家ID: ${user1Manager.playerId}\n`;
+                analysis += `   - globalRooms数量: ${user1Manager.globalRooms.size}\n`;
+                for (let [roomId, room] of user1Manager.globalRooms) {
+                    analysis += `     房间: ${roomId} (${room.players.size}玩家)\n`;
+                }
+            }
+            
+            if (user2Manager) {
+                analysis += `   用户2:\n`;
+                analysis += `   - 房间ID: ${user2Manager.roomId}\n`;
+                analysis += `   - 玩家ID: ${user2Manager.playerId}\n`;
+                analysis += `   - globalRooms数量: ${user2Manager.globalRooms.size}\n`;
+                for (let [roomId, room] of user2Manager.globalRooms) {
+                    analysis += `     房间: ${roomId} (${room.players.size}玩家)\n`;
+                }
+            }
+            
+            // 优化管理器状态
+            analysis += '\n3. 优化管理器状态:\n';
+            if (user1Manager && user1Manager.playerManager) {
+                try {
+                    const roomPlayers1 = user1Manager.playerManager.getRoomPlayers(user1Manager.roomId);
+                    analysis += `   用户1优化管理器: ${roomPlayers1.length}玩家\n`;
+                } catch (error) {
+                    analysis += `   用户1优化管理器错误: ${error.message}\n`;
+                }
+            }
+            
+            if (user2Manager && user2Manager.playerManager) {
+                try {
+                    const roomPlayers2 = user2Manager.playerManager.getRoomPlayers(user2Manager.roomId);
+                    analysis += `   用户2优化管理器: ${roomPlayers2.length}玩家\n`;
+                } catch (error) {
+                    analysis += `   用户2优化管理器错误: ${error.message}\n`;
+                }
+            }
+            
+            document.getElementById('storageInfo').textContent = analysis;
+            log('✅ 存储同步检查完成', 'success');
+        }
+
+        // 清空所有数据
+        function clearAllData() {
+            if (confirm('确定要清空所有数据吗？')) {
+                localStorage.removeItem('multiplayerGameRooms');
+                localStorage.removeItem('multiplayerCurrentPlayer');
+                
+                if (user1Manager) {
+                    user1Manager.disconnect();
+                    user1Manager = null;
+                }
+                
+                if (user2Manager) {
+                    user2Manager.disconnect();
+                    user2Manager = null;
+                }
+                
+                // 重置UI
+                document.getElementById('user1Section').classList.remove('active');
+                document.getElementById('user2Section').classList.remove('active');
+                
+                document.getElementById('user1RoomId').textContent = '未连接';
+                document.getElementById('user1PlayerId').textContent = '未生成';
+                document.getElementById('user1Status').textContent = '未连接';
+                document.getElementById('user1PlayerList').innerHTML = '<div style="text-align: center; color: #888;">暂无玩家数据</div>';
+                
+                document.getElementById('user2RoomId').textContent = '未连接';
+                document.getElementById('user2PlayerId').textContent = '未生成';
+                document.getElementById('user2Status').textContent = '未连接';
+                document.getElementById('user2PlayerList').innerHTML = '<div style="text-align: center; color: #888;">暂无玩家数据</div>';
+                
+                document.getElementById('storageInfo').textContent = '点击"检查存储同步"查看详细信息';
+                
+                log('✅ 所有数据已清空', 'success');
+            }
+        }
+
+        // 清空日志
+        function clearLogs() {
+            document.getElementById('logArea').innerHTML = '';
+        }
+
+        // 开始监控
+        function startMonitoring() {
+            monitoringInterval = setInterval(() => {
+                updateUser1PlayerList();
+                updateUser2PlayerList();
+            }, 2000);
+        }
+
+        // 页面加载完成后开始监控
+        window.addEventListener('load', function() {
+            log('🚀 房间用户可见性诊断工具已启动', 'success');
+            log('💡 请先点击"模拟用户1进入房间"，然后点击"模拟用户2进入房间"', 'info');
+            startMonitoring();
+        });
+
+        // 页面卸载时清理
+        window.addEventListener('beforeunload', function() {
+            if (monitoringInterval) {
+                clearInterval(monitoringInterval);
+            }
+        });
+
+        // 监听localStorage变化
+        window.addEventListener('storage', function(event) {
+            if (event.key === 'multiplayerGameRooms') {
+                log('📢 检测到localStorage房间数据变化', 'info');
+                checkStorageSync();
+            }
+        });
+    </script>
+</body>
+</html>
