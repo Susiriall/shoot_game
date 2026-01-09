@@ -1,4 +1,5 @@
 # 射击游戏 (Shooting Game)
+2026-1-9
 
 一个基于 Three.js 和 WebSocket 的现代化 3D 射击游戏，支持单人和多人在线对战模式。
 
